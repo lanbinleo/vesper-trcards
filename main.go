@@ -49,39 +49,52 @@ func main() {
 	r.Handle("/static/*", http.StripPrefix("/static/", http.FileServer(http.Dir(cfg.StaticPath))))
 	r.Handle("/images/*", http.StripPrefix("/images/", http.FileServer(http.Dir(cfg.ImagePath))))
 
-	// API路由
-	apiRouter := chi.NewRouter()
-	apiRouter.Route("/api/v1", func(r chi.Router) {
-		// Cards API
-		r.Get("/cards", handlers.GetCards(database))
-		r.Get("/cards/{id}", handlers.GetCard(database))
-		r.Post("/cards", handlers.CreateCard(database))
-		r.Put("/cards/{id}", handlers.UpdateCard(database))
-		r.Delete("/cards/{id}", handlers.DeleteCard(database))
-
-		// Piles API
-		r.Get("/piles", handlers.GetPiles(database))
-		r.Get("/piles/{id}", handlers.GetPile(database))
-		r.Post("/piles", handlers.CreatePile(database))
-		r.Put("/piles/{id}", handlers.UpdatePile(database))
-		r.Delete("/piles/{id}", handlers.DeletePile(database))
-
-		// Images API
-		r.Get("/images/{id}", handlers.GetImage(database, cfg.ImagePath))
-		r.Post("/images", handlers.UploadImage(database, cfg.ImagePath))
-		r.Delete("/images/{id}", handlers.DeleteImage(database, cfg.ImagePath))
-
-		// Sync API
-		r.Get("/sync", handlers.SyncGet(database))
-		r.Post("/sync/push", handlers.SyncPush(database))
-		r.Post("/sync/pull", handlers.SyncPull(database))
-
-		// Import/Export API
-		r.Get("/export", handlers.ExportData(database, cfg.ImagePath))
-		r.Post("/import", handlers.ImportData(database, cfg.ImagePath))
+	// 前端文件服务
+	fs := http.FileServer(http.Dir(cfg.FrontendPath))
+	r.Get("/", func(w http.ResponseWriter, r *http.Request) {
+		http.ServeFile(w, r, cfg.FrontendPath+"/index.html")
 	})
+	r.Get("/index.js", func(w http.ResponseWriter, r *http.Request) {
+		http.ServeFile(w, r, cfg.FrontendPath+"/index.js")
+	})
+	r.Get("/style.css", func(w http.ResponseWriter, r *http.Request) {
+		http.ServeFile(w, r, cfg.FrontendPath+"/style.css")
+	})
+	// 其他静态文件直接服务
+	r.Handle("/*", fs)
 
-	r.Mount("/", apiRouter)
+	// API路由 - 挂载到 /api 路径
+	r.Route("/api", func(r chi.Router) {
+		r.Route("/v1", func(r chi.Router) {
+			// Cards API
+			r.Get("/cards", handlers.GetCards(database))
+			r.Get("/cards/{id}", handlers.GetCard(database))
+			r.Post("/cards", handlers.CreateCard(database))
+			r.Put("/cards/{id}", handlers.UpdateCard(database))
+			r.Delete("/cards/{id}", handlers.DeleteCard(database))
+
+			// Piles API
+			r.Get("/piles", handlers.GetPiles(database))
+			r.Get("/piles/{id}", handlers.GetPile(database))
+			r.Post("/piles", handlers.CreatePile(database))
+			r.Put("/piles/{id}", handlers.UpdatePile(database))
+			r.Delete("/piles/{id}", handlers.DeletePile(database))
+
+			// Images API
+			r.Get("/images/{id}", handlers.GetImage(database, cfg.ImagePath))
+			r.Post("/images", handlers.UploadImage(database, cfg.ImagePath))
+			r.Delete("/images/{id}", handlers.DeleteImage(database, cfg.ImagePath))
+
+			// Sync API
+			r.Get("/sync", handlers.SyncGet(database))
+			r.Post("/sync/push", handlers.SyncPush(database))
+			r.Post("/sync/pull", handlers.SyncPull(database))
+
+			// Import/Export API
+			r.Get("/export", handlers.ExportData(database, cfg.ImagePath))
+			r.Post("/import", handlers.ImportData(database, cfg.ImagePath))
+		})
+	})
 
 	// 启动服务器
 	addr := ":" + cfg.Port

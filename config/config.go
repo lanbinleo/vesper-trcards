@@ -8,16 +8,18 @@ import (
 type Config struct {
 	Port        string
 	StaticPath  string
+	FrontendPath string
 	DBPath      string
 	ImagePath   string
 }
 
 func Load() *Config {
 	return &Config{
-		Port:       getEnv("PORT", "8080"),
-		StaticPath: getEnv("STATIC_PATH", "./static"),
-		DBPath:     getEnv("DB_PATH", "./data/vesper.db"),
-		ImagePath:  getEnv("IMAGE_PATH", "./storage/images"),
+		Port:        getEnv("PORT", "8080"),
+		StaticPath:  getEnv("STATIC_PATH", "./static"),
+		FrontendPath: getEnv("FRONTEND_PATH", "."),
+		DBPath:      getEnv("DB_PATH", "./data/vesper.db"),
+		ImagePath:   getEnv("IMAGE_PATH", "./storage/images"),
 	}
 }
 

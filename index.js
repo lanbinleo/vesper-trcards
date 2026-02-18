@@ -1,4 +1,83 @@
 // ========================
+// API CLIENT
+// ========================
+const API_BASE = '';  // 使用相对路径，同源
+let lastSyncTime = 0;
+
+async function apiGet(url) {
+  const res = await fetch(API_BASE + url);
+  if (!res.ok) throw new Error(res.statusText);
+  return res.json();
+}
+
+async function apiPost(url, data) {
+  const res = await fetch(API_BASE + url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(data)
+  });
+  if (!res.ok) throw new Error(res.statusText);
+  return res.json();
+}
+
+async function apiPut(url, data) {
+  const res = await fetch(API_BASE + url, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(data)
+  });
+  if (!res.ok) throw new Error(res.statusText);
+  return res.json();
+}
+
+async function apiDelete(url) {
+  const res = await fetch(API_BASE + url, { method: 'DELETE' });
+  if (!res.ok) throw new Error(res.statusText);
+}
+
+// Sync functions
+async function syncPush() {
+  if (!navigator.onLine) return;
+  try {
+    const res = await apiPost('/api/v1/sync/push', { cards, piles });
+    lastSyncTime = res.serverTs;
+  } catch(e) {
+    console.warn('Sync push failed:', e);
+  }
+}
+
+async function syncPull() {
+  try {
+    const res = await apiPost('/api/v1/sync/pull', {});
+    cards = res.cards || [];
+    piles = res.piles || [];
+    lastSyncTime = res.serverTs;
+    saveToLocalStorage();
+    renderAllCards(); renderAllPiles(); updateStats();
+  } catch(e) {
+    console.warn('Sync pull failed:', e);
+  }
+}
+
+async function uploadImageToServer(base64) {
+  try {
+    const blob = await fetch(base64).then(r => r.blob());
+    const formData = new FormData();
+    formData.append('image', blob, 'image.png');
+
+    const res = await fetch(API_BASE + '/api/v1/images', {
+      method: 'POST',
+      body: formData
+    });
+    if (!res.ok) throw new Error('Upload failed');
+    return await res.json();
+  } catch(e) {
+    console.warn('Image upload failed:', e);
+    return null;
+  }
+}
+
+// ========================
 // STATE
 // ========================
 let cards = [];
@@ -47,14 +126,15 @@ function loadAllImages() {
 }
 function resolveImages(html) {
   return html.replace(/src="img:\/\/([^"]+)"/g, (_, id) => {
-    return `src="${imageStore[id] || ''}"`;
+    // 尝试使用后端图片URL
+    return `src="/api/v1/images/${id}"`;
   });
 }
 
 // ========================
-// STORAGE
+// LOCAL STORAGE (fallback)
 // ========================
-function saveToStorage() {
+function saveToLocalStorage() {
   try {
     window.storage.set('trading-cards-v1', JSON.stringify(cards)).catch(()=>{});
     window.storage.set('trading-piles-v1', JSON.stringify(piles)).catch(()=>{});
@@ -63,7 +143,31 @@ function saveToStorage() {
     localStorage.setItem('trading-piles-v1', JSON.stringify(piles));
   }
 }
+
+// ========================
+// STORAGE - with server sync
+// ========================
+function saveToStorage() {
+  // 保存到本地
+  saveToLocalStorage();
+
+  // 尝试同步到服务器
+  if (navigator.onLine) {
+    syncPush();
+  }
+}
 async function loadFromStorage() {
+  // 首先尝试从服务器拉取
+  if (navigator.onLine) {
+    try {
+      await syncPull();
+      return;
+    } catch(e) {
+      console.warn('Server sync failed, using local storage');
+    }
+  }
+
+  // 回退到本地存储
   try {
     const res = await window.storage.get('trading-cards-v1');
     const pilesRes = await window.storage.get('trading-piles-v1');
@@ -206,6 +310,7 @@ function newCard() {
   updateStats();
   openModal(card.id);
   showToast('新卡片已创建');
+  saveToStorage();
 }
 
 // ========================
@@ -495,7 +600,7 @@ function insertSnippet(t) { const ta = document.getElementById('md-editor'); ta.
 function insertTable() { const ta = document.getElementById('md-editor'); ta.setRangeText('\n| 方向 | 进场 | 出场 | 盈亏 |\n|------|------|------|------|\n| Long | - | - | - |\n', ta.selectionStart, ta.selectionStart, 'end'); ta.focus(); }
 
 // ========================
-// IMAGE PASTE (Ctrl+V)
+// IMAGE PASTE (Ctrl+V) - with server upload
 // ========================
 document.getElementById('md-editor').addEventListener('paste', function(e) {
   const items = e.clipboardData && e.clipboardData.items;
@@ -509,11 +614,34 @@ document.getElementById('md-editor').addEventListener('paste', function(e) {
         const base64 = ev.target.result;
         const imgId = 'img_' + Date.now() + '_' + Math.random().toString(36).substr(2,5);
         saveImage(imgId, base64);
-        const ta = document.getElementById('md-editor');
-        const insert = `![image](img://${imgId})`;
-        ta.setRangeText(insert, ta.selectionStart, ta.selectionStart, 'end');
-        ta.focus();
-        showToast('图片已粘贴');
+
+        // 尝试上传到服务器
+        if (navigator.onLine) {
+          uploadImageToServer(base64).then(result => {
+            if (result) {
+              // 服务器返回新ID，使用服务器ID
+              const ta = document.getElementById('md-editor');
+              const insert = `![image](img://${result.id})`;
+              ta.setRangeText(insert, ta.selectionStart, ta.selectionStart, 'end');
+              ta.focus();
+              showToast('图片已上传');
+            } else {
+              // 上传失败，使用本地ID
+              const ta = document.getElementById('md-editor');
+              const insert = `![image](img://${imgId})`;
+              ta.setRangeText(insert, ta.selectionStart, ta.selectionStart, 'end');
+              ta.focus();
+              showToast('图片已粘贴(本地)');
+            }
+          });
+        } else {
+          // 离线模式，使用本地ID
+          const ta = document.getElementById('md-editor');
+          const insert = `![image](img://${imgId})`;
+          ta.setRangeText(insert, ta.selectionStart, ta.selectionStart, 'end');
+          ta.focus();
+          showToast('图片已粘贴(离线)');
+        }
       };
       reader.readAsDataURL(blob);
       break;
@@ -666,9 +794,31 @@ function permanentDeleteCard(cardId) {
 }
 
 // ========================
-// IMPORT / EXPORT
+// IMPORT / EXPORT - with server support
 // ========================
 async function exportData() {
+  // 尝试使用服务器导出
+  if (navigator.onLine) {
+    try {
+      showToast('正在从服务器导出...');
+      const response = await fetch(API_BASE + '/api/v1/export');
+      if (response.ok) {
+        const blob = await response.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `trading-cards-${new Date().toISOString().split('T')[0]}.zip`;
+        a.click();
+        URL.revokeObjectURL(url);
+        showToast('导出完成');
+        return;
+      }
+    } catch(e) {
+      console.warn('Server export failed:', e);
+    }
+  }
+
+  // 回退到本地导出
   showToast('正在导出...');
   const zip = new JSZip();
   zip.file('data.json', JSON.stringify({ cards, piles }, null, 2));
@@ -684,11 +834,38 @@ async function exportData() {
   a.click(); URL.revokeObjectURL(url);
   showToast('导出完成');
 }
-function importData() {
+async function importData() {
   const input = document.createElement('input');
   input.type = 'file'; input.accept = '.zip';
   input.onchange = async (e) => {
     const file = e.target.files[0]; if (!file) return;
+
+    // 尝试服务器导入
+    if (navigator.onLine) {
+      const formData = new FormData();
+      formData.append('file', file);
+
+      const replace = confirm('替换当前数据？（取消则合并）');
+      formData.append('replace', replace.toString());
+
+      try {
+        showToast('正在从服务器导入...');
+        const response = await fetch(API_BASE + '/api/v1/import', {
+          method: 'POST',
+          body: formData
+        });
+        if (response.ok) {
+          // 重新拉取数据
+          await syncPull();
+          showToast('导入完成');
+          return;
+        }
+      } catch(e) {
+        console.warn('Server import failed:', e);
+      }
+    }
+
+    // 回退到本地导入
     showToast('正在导入...');
     try {
       const zip = await JSZip.loadAsync(file);
