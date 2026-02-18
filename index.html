@@ -8,6 +8,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;700&family=IBM+Plex+Mono:wght@400;500&family=Noto+Serif+SC:wght@400;600&display=swap" rel="stylesheet">
 <!-- Marked.js for markdown -->
 <script src="https://cdnjs.cloudflare.com/ajax/libs/marked/9.1.6/marked.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -26,29 +27,22 @@
     <span class="app-title">Trading Card</span>
     <div class="app-divider"></div>
     <button class="toolbar-btn" onclick="newCard()">＋ 新卡片</button>
+    <button class="toolbar-btn" onclick="sortTable()">整理</button>
     <button class="toolbar-btn" onclick="clearTable()">清空桌面</button>
   </div>
 
-  <!-- BOTTOM-LEFT: New Card Deck -->
-  <div class="deck-zone bottom-left">
-    <div class="deck-label">空白卡片</div>
+  <!-- BOTTOM-LEFT: New Card Deck (hidden off-screen, flies in on hover) -->
+  <div class="deck-zone bottom-left" id="new-card-dock">
     <div class="card-pile new-card-pile" onclick="newCard()" title="点击取一张新卡片">
-      <div class="pile-card" style="transform: rotate(-4deg) translate(-4px,4px); background:#1a3a2a; border:1.5px dashed #7a6030;"></div>
-      <div class="pile-card" style="transform: rotate(-2deg) translate(-2px,2px); background:#1a3a2a; border:1.5px dashed #7a6030;"></div>
-      <div class="pile-top">
-        <span class="pile-icon">＋</span>
-      </div>
-    </div>
-    <div style="display:flex;flex-direction:column;gap:4px;margin-top:4px;">
-      <div class="category-tag tag-long">▲ Long</div>
-      <div class="category-tag tag-short">▼ Short</div>
+      <div class="pile-card" style="transform: rotate(-3deg) translate(-3px,3px);"></div>
+      <div class="pile-card" style="transform: rotate(-1deg) translate(-1px,1px);"></div>
+      <div class="pile-top"></div>
     </div>
   </div>
 
-  <!-- BOTTOM-RIGHT: Archive Deck -->
-  <div class="deck-zone bottom-right">
-    <div class="deck-label">归档</div>
-    <div class="card-pile" onclick="showArchive()">
+  <!-- BOTTOM-RIGHT: Archive Deck (hidden off-screen, flies in on hover) -->
+  <div class="deck-zone bottom-right" id="archive-trigger">
+    <div class="card-pile" onclick="toggleArchivePanel()">
       <div class="pile-card"></div>
       <div class="pile-card"></div>
       <div class="pile-card"></div>
@@ -57,11 +51,57 @@
         <span class="pile-count" id="archive-count">0</span>
       </div>
     </div>
-    <div style="display:flex;flex-direction:column;gap:4px;margin-top:4px;">
-      <div class="category-tag tag-review">● 复盘</div>
-      <div class="category-tag tag-idea">◆ 想法</div>
+  </div>
+
+  <!-- ARCHIVE PANEL -->
+  <div id="archive-panel">
+    <div class="archive-header">
+      <h3>归档与设置</h3>
+      <button class="btn-close" onclick="toggleArchivePanel()">✕</button>
+    </div>
+    <div class="archive-tabs">
+      <button class="archive-tab active" onclick="switchArchiveTab('trash')">回收站</button>
+      <button class="archive-tab" onclick="switchArchiveTab('settings')">设置</button>
+    </div>
+    <div class="archive-content">
+      <div id="trash-content" class="tab-content active">
+        <div id="trash-list"></div>
+        <div class="trash-empty" style="display:none;">
+          <div style="font-size:32px;opacity:0.2;">🗑️</div>
+          <div style="margin-top:8px;color:rgba(255,255,255,0.3);">回收站是空的</div>
+        </div>
+      </div>
+      <div id="settings-content" class="tab-content">
+        <div class="setting-item">
+          <label>自动保存</label>
+          <input type="checkbox" checked>
+        </div>
+        <div class="setting-item">
+          <label>显示网格</label>
+          <input type="checkbox">
+        </div>
+      </div>
     </div>
   </div>
+
+  <!-- PILE VIEWER OVERLAY -->
+  <div id="pile-viewer-overlay">
+    <div id="pile-viewer">
+      <div class="pile-viewer-header">
+        <input id="pile-viewer-name" type="text" placeholder="牌堆名称" maxlength="30">
+        <div class="pile-viewer-actions">
+          <button class="toolbar-btn" onclick="disbandCurrentPile()">解散牌堆</button>
+          <button class="btn-close" onclick="closePileViewer()">✕</button>
+        </div>
+      </div>
+      <div id="pile-viewer-cards"></div>
+      <div class="pile-viewer-hint">点击卡片编辑 · 拖出卡片移出牌堆</div>
+    </div>
+  </div>
+
+  <!-- CORNER HOVER ZONES -->
+  <div class="corner-zone corner-bl" id="corner-bl"></div>
+  <div class="corner-zone corner-br" id="corner-br"></div>
 
   <!-- TOP-RIGHT: Stats mini -->
   <div class="deck-zone top-right" style="align-items:flex-end;">
@@ -133,6 +173,28 @@
     </div>
   </div>
 </div>
+
+<!-- CARD PREVIEW OVERLAY -->
+<div id="preview-overlay">
+  <div id="preview-card">
+    <div id="preview-type-bar" class="long"></div>
+    <div id="preview-header">
+      <div>
+        <span id="preview-ticker" class="card-ticker" style="font-size:22px;"></span>
+        <span id="preview-date" class="card-date" style="margin-left:12px;"></span>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center;">
+        <span id="preview-pnl" class="card-pnl pos"></span>
+        <button class="toolbar-btn" onclick="openModal(document.getElementById('preview-overlay').dataset.cardId);closePreview();">编辑</button>
+        <button class="btn-close" onclick="closePreview()">✕</button>
+      </div>
+    </div>
+    <div id="preview-content"></div>
+  </div>
+</div>
+
+<!-- CONTEXT MENU -->
+<div id="context-menu"></div>
 
 <!-- TOAST -->
 <div id="toast"></div>
