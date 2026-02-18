@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Trading Card — 交易复盘</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;700&family=IBM+Plex+Mono:wght@400;500&family=Noto+Serif+SC:wght@400;600&display=swap" rel="stylesheet">
+<!-- Marked.js for markdown -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/marked/9.1.6/marked.min.js"></script>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- TABLE -->
+<div id="table">
+
+  <!-- EMPTY HINT -->
+  <div id="empty-hint">
+    <div class="hint-icon">♦</div>
+    <div class="hint-text">从左下角取一张新卡片</div>
+  </div>
+
+  <!-- TOP TOOLBAR -->
+  <div id="top-toolbar">
+    <span class="app-title">Trading Card</span>
+    <div class="app-divider"></div>
+    <button class="toolbar-btn" onclick="newCard()">＋ 新卡片</button>
+    <button class="toolbar-btn" onclick="clearTable()">清空桌面</button>
+  </div>
+
+  <!-- BOTTOM-LEFT: New Card Deck -->
+  <div class="deck-zone bottom-left">
+    <div class="deck-label">空白卡片</div>
+    <div class="card-pile new-card-pile" onclick="newCard()" title="点击取一张新卡片">
+      <div class="pile-card" style="transform: rotate(-4deg) translate(-4px,4px); background:#1a3a2a; border:1.5px dashed #7a6030;"></div>
+      <div class="pile-card" style="transform: rotate(-2deg) translate(-2px,2px); background:#1a3a2a; border:1.5px dashed #7a6030;"></div>
+      <div class="pile-top">
+        <span class="pile-icon">＋</span>
+      </div>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:4px;margin-top:4px;">
+      <div class="category-tag tag-long">▲ Long</div>
+      <div class="category-tag tag-short">▼ Short</div>
+    </div>
+  </div>
+
+  <!-- BOTTOM-RIGHT: Archive Deck -->
+  <div class="deck-zone bottom-right">
+    <div class="deck-label">归档</div>
+    <div class="card-pile" onclick="showArchive()">
+      <div class="pile-card"></div>
+      <div class="pile-card"></div>
+      <div class="pile-card"></div>
+      <div class="pile-top">
+        <span class="pile-icon">⧉</span>
+        <span class="pile-count" id="archive-count">0</span>
+      </div>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:4px;margin-top:4px;">
+      <div class="category-tag tag-review">● 复盘</div>
+      <div class="category-tag tag-idea">◆ 想法</div>
+    </div>
+  </div>
+
+  <!-- TOP-RIGHT: Stats mini -->
+  <div class="deck-zone top-right" style="align-items:flex-end;">
+    <div class="deck-label">今日统计</div>
+    <div style="background:rgba(10,25,15,0.7);backdrop-filter:blur(8px);border:1px solid rgba(201,168,76,0.15);border-radius:8px;padding:12px 16px;min-width:120px;">
+      <div style="font-family:'IBM Plex Mono',monospace;font-size:9px;letter-spacing:1px;color:#7a6030;margin-bottom:6px;">CARDS ON TABLE</div>
+      <div style="font-family:'Playfair Display',serif;font-size:28px;color:var(--gold);line-height:1;" id="card-count">0</div>
+      <div style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:rgba(255,255,255,0.3);margin-top:4px;" id="total-saved">0 已保存</div>
+    </div>
+  </div>
+
+  <!-- WORK AREA (where cards go) -->
+  <div id="workarea"></div>
+
+</div>
+
+<!-- MODAL OVERLAY -->
+<div id="modal-overlay">
+  <div id="modal-card">
+    <div id="modal-type-bar" class="long"></div>
+    <div id="modal-header">
+      <input id="modal-ticker-input" type="text" placeholder="TICKER / 标题" maxlength="20">
+      <div class="modal-meta">
+        <input id="modal-date-input" type="date" class="modal-date-input">
+        <input id="modal-pnl-input" type="text" class="modal-pnl-input" placeholder="+0.00%">
+        <button class="btn-close" onclick="closeModal()">✕</button>
+      </div>
+    </div>
+
+    <div id="editor-toolbar">
+      <!-- Format buttons -->
+      <button class="tb-btn" title="Bold" onclick="wrapText('**','**')"><b>B</b></button>
+      <button class="tb-btn" title="Italic" onclick="wrapText('*','*')"><i>I</i></button>
+      <button class="tb-btn" title="Code" onclick="wrapText('`','`')">⌥</button>
+      <div class="tb-sep"></div>
+      <button class="tb-btn" title="H1" onclick="insertLine('# ')">H1</button>
+      <button class="tb-btn" title="H2" onclick="insertLine('## ')">H2</button>
+      <button class="tb-btn" title="H3" onclick="insertLine('### ')">H3</button>
+      <div class="tb-sep"></div>
+      <button class="tb-btn" title="Quote" onclick="insertLine('> ')">❝</button>
+      <button class="tb-btn" title="List" onclick="insertLine('- ')">≡</button>
+      <button class="tb-btn" title="Table" onclick="insertTable()">⊞</button>
+      <div class="tb-sep"></div>
+      <button class="tb-btn" title="↑ Entry" onclick="insertSnippet('📈 **进场**：')">↑</button>
+      <button class="tb-btn" title="↓ Exit" onclick="insertSnippet('📉 **出场**：')">↓</button>
+      <button class="tb-btn" title="SL" onclick="insertSnippet('🛑 **止损**：')">SL</button>
+      <button class="tb-btn" title="TP" onclick="insertSnippet('🎯 **止盈**：')">TP</button>
+      <!-- Mode toggle -->
+      <div class="tb-mode-toggle">
+        <button class="tb-mode-btn active" id="mode-edit" onclick="setMode('edit')">编辑</button>
+        <button class="tb-mode-btn" id="mode-preview" onclick="setMode('preview')">预览</button>
+      </div>
+    </div>
+
+    <div id="editor-area">
+      <textarea id="md-editor" placeholder="开始记录这笔交易...&#10;&#10;## 交易逻辑&#10;&#10;## 进出场&#10;&#10;## 复盘总结"></textarea>
+      <div id="md-preview"></div>
+    </div>
+
+    <div id="modal-footer">
+      <div class="tag-selector">
+        <div class="tag-chip long active" onclick="setType('long')">Long</div>
+        <div class="tag-chip short" onclick="setType('short')">Short</div>
+        <div class="tag-chip review" onclick="setType('review')">复盘</div>
+        <div class="tag-chip idea" onclick="setType('idea')">想法</div>
+      </div>
+      <button class="btn-delete" onclick="deleteCard()">删除</button>
+      <button class="btn-save" onclick="saveCard()">WRITE</button>
+    </div>
+  </div>
+</div>
+
+<!-- TOAST -->
+<div id="toast"></div>
+
+</body>
+<script src="index.js"></script>
+</html>
